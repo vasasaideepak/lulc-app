@@ -8,8 +8,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>window.L||document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
 <script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
-<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js"></script>
-<script src="https://unpkg.com/@mapbox/shp-write@0.4.3/shpwrite.js"></script>
+<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/@mapbox/shp-write@0.4.3/shpwrite.js" defer></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:13.5px/1.4 system-ui,-apple-system,sans-serif;display:flex;height:100vh;height:100dvh;color:#17212b;background:#f8fafc}
@@ -52,6 +52,7 @@ button:disabled{opacity:.4;cursor:default}
 <div id="map"><p style="padding:20px">Map has not started. Open the hosted web link in Chrome or Edge.</p></div>
 <script>
 function fail(t){document.getElementById('map').innerHTML='<p style="padding:20px"><b>App could not start.</b><br>'+t+'</p>'}
+window.addEventListener('error',e=>{const s=document.getElementById('status');if(s&&e.message)s.textContent='Error: '+e.message});
 window.L||fail('The map library did not load. Check your internet connection.');
 </script>
 <aside>
@@ -128,9 +129,11 @@ L.control.layers({Hybrid:hybrid,Satellite:sat,Streets:osm}).addTo(map);
 for(let y=2025;y>=2017;y--)$('year').add(new Option(y,y));
 
 let mode=null,pts=[],temp=null,aoiLayer=null,aoiGeo=null,overlay=null,results=null,dragging=false,runId=0;
-let vecLayers={bldg:L.geoJSON(null,{style:{color:'#e11d48',weight:1,fillOpacity:0.35}}).addTo(map),
-               road:L.geoJSON(null,{style:{color:'#f59e0b',weight:2}}).addTo(map),
-               water:L.geoJSON(null,{style:{color:'#0284c7',weight:1.5,fillOpacity:0.4}}).addTo(map)};
+let vecLayers={
+  bldg:L.geoJSON(null,{style:{color:'#e11d48',weight:1,fillOpacity:0.35}}).addTo(map),
+  road:L.geoJSON(null,{style:{color:'#f59e0b',weight:2}}).addTo(map),
+  water:L.geoJSON(null,{style:{color:'#0284c7',weight:1.5,fillOpacity:0.4}}).addTo(map)
+};
 let extracted={bldg:[],road:[],waterPoly:[],waterLine:[]};
 
 function status(t){$('status').textContent=t}
@@ -217,6 +220,7 @@ $('aoiFile').onchange=async e=>{
     status('Reading '+file.name+'…');
     let gj;
     if(file.name.toLowerCase().endsWith('.zip')){
+      if(typeof shp!=='function')throw new Error('Shapefile reader did not load. Check internet.');
       gj=await shp(await file.arrayBuffer());
       if(Array.isArray(gj))gj=gj[0];
     }else{
@@ -312,7 +316,7 @@ $('extractBtn').onclick=async()=>{
   $('extractBtn').disabled=true;
   status('Querying OpenStreetMap Overpass API…');
   try{
-    const bb=turf.bbox(aoiGeo); // [minX,minY,maxX,maxY]
+    const bb=turf.bbox(aoiGeo);
     const bstr=`${bb[1]},${bb[0]},${bb[3]},${bb[2]}`;
     const ql=`[out:json][timeout:45];(way["building"](${bstr});way["highway"](${bstr});way["natural"="water"](${bstr});way["waterway"](${bstr}););out geom;`;
     const resp=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(ql)});
@@ -344,6 +348,4 @@ $('extractBtn').onclick=async()=>{
           const a=turf.area(f);f.properties.area_m2=Math.round(a);
           extracted.waterPoly.push(f);wArea+=a;
         }else if(tags.waterway){
-          const f=turf.lineString(coords,{category:'waterway',type:(tags.waterway||'').slice(0,20),name:(tags.name||'').slice(0,40)});
-          if(!turf.booleanIntersects(f,aoiGeo))return;
-          const l=turf
+     
