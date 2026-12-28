@@ -3,46 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LULC & Feature Extractor</title>
+<title>Satellite LULC & Feature Extractor</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>window.L||document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
-<script src="https://cdn.jsdelivr.net/npm/@turf/turf@6/turf.min.js"></script>
-<script src="https://unpkg.com/shpjs@4.0.4/dist/shp.js" defer></script>
-<script src="https://cdn.jsdelivr.net/npm/@mapbox/shp-write@0.4.3/shpwrite.js" defer></script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font:13.5px/1.4 system-ui,-apple-system,sans-serif;display:flex;height:100vh;height:100dvh;color:#17212b;background:#f8fafc}
 #map{flex:1;min-width:0}
-aside{width:380px;overflow:auto;padding:14px;border-left:1px solid #d5dbe1;background:#fff}
+aside{width:370px;overflow:auto;padding:14px;border-left:1px solid #d5dbe1;background:#fff}
 h1{font-size:17px;margin:0 0 10px;color:#0f172a}
-h2{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;margin:14px 0 6px}
+h2{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#64748b;margin:14px 0 6px}
 .row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;align-items:center}
-button,select,input[type=text]{font:inherit;padding:6px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:inherit}
+button,select,input[type=text]{font:inherit;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:inherit}
 button{cursor:pointer}
 button:hover:not(:disabled){background:#f1f5f9}
 button.on{background:#0f172a;color:#fff;border-color:#0f172a}
 button:disabled{opacity:.4;cursor:default}
-.primary{width:100%;background:#0b6bcb;color:#fff;border-color:#0b6bcb;font-weight:600;padding:8px}
+.primary{width:100%;background:#0b6bcb;color:#fff;border-color:#0b6bcb;font-weight:600;padding:9px}
 .primary:hover:not(:disabled){background:#0958a8}
-.secondary{width:100%;background:#0f766e;color:#fff;border-color:#0f766e;font-weight:600;padding:8px;margin-top:6px}
-.secondary:hover:not(:disabled){background:#0d635d}
 #q{flex:1;min-width:0}
 #status{min-height:20px;margin:8px 0;color:#475569;font-size:12.5px}
 .upload-box{border:1.5px dashed #cbd5e1;border-radius:6px;padding:8px;text-align:center;font-size:12px;color:#475569;background:#f8fafc;cursor:pointer;display:block;margin-bottom:8px}
 .upload-box:hover{border-color:#0b6bcb;color:#0b6bcb}
 .toggles{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;font-size:12.5px}
 .toggles label{display:flex;align-items:center;gap:5px;border:1px solid #e2e8f0;padding:5px 7px;border-radius:5px;cursor:pointer}
-.swatch{width:10px;height:10px;border-radius:2px;display:inline-block}
-.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}
-.kpi{border:1px solid #e2e8f0;border-top:3px solid #0b6bcb;border-radius:6px;padding:7px;background:#f8fafc}
+.swatch{width:10px;height:10px;border-radius:2px;display:inline-block;flex-shrink:0}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:8px 0}
+.kpi{border:1px solid #e2e8f0;border-left:5px solid;border-radius:6px;padding:7px;background:#f8fafc}
 .kpi b{display:block;font-size:17px;color:#0f172a}
-.kpi span{font-size:11px;color:#64748b;display:block}
-.kpi small{font-size:11px;color:#334155}
-.cards{display:grid;grid-template-columns:1fr 1fr;gap:7px}
-.card{border:1px solid #d5dbe1;border-left:5px solid;border-radius:6px;padding:7px}
-.card b{display:block;font-size:18px}
-.card small{color:#52606d}
+.kpi small{font-size:11px;color:#475569}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.card{border:1px solid #e2e8f0;border-left:5px solid;border-radius:6px;padding:6px 8px}
+.card b{display:block;font-size:16px}
+.card small{color:#64748b;font-size:11px}
 #donut{width:150px;height:150px;border-radius:50%;margin:12px auto;display:none;-webkit-mask:radial-gradient(circle,transparent 42px,#000 43px);mask:radial-gradient(circle,transparent 42px,#000 43px)}
 .exports{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
 @media(max-width:740px){body{flex-direction:column}#map{flex:none;height:52%}aside{width:100%;flex:1;border:0}}
@@ -52,11 +46,11 @@ button:disabled{opacity:.4;cursor:default}
 <div id="map"><p style="padding:20px">Map has not started. Open the hosted web link in Chrome or Edge.</p></div>
 <script>
 function fail(t){document.getElementById('map').innerHTML='<p style="padding:20px"><b>App could not start.</b><br>'+t+'</p>'}
-window.addEventListener('error',e=>{const s=document.getElementById('status');if(s&&e.message)s.textContent='Error: '+e.message});
-window.L||fail('The map library did not load. Check your internet connection.');
+window.addEventListener('error',function(e){var s=document.getElementById('status');if(s&&e.message)s.textContent='Error: '+e.message});
+if(!window.L)fail('The map library did not load. Check your internet connection.');
 </script>
 <aside>
-  <h1>LULC &amp; Feature Extractor</h1>
+  <h1>Satellite LULC &amp; Feature Extractor</h1>
   <div class="row"><input type="text" id="q" placeholder="Place name or lat, lon"><button id="go">Search</button></div>
 
   <h2>1. Define AOI (Draw or Upload)</h2>
@@ -69,37 +63,33 @@ window.L||fail('The map library did not load. Check your internet connection.');
     <button id="clear">Clear</button>
   </div>
   <label class="upload-box">
-    Upload AOI: <b>.geojson / .json</b> or zipped Shapefile (<b>.zip</b> with .shp/.dbf/.shx/.prj)
-    <input type="file" id="aoiFile" accept=".geojson,.json,.zip" style="display:none">
+    Upload AOI boundary: <b>.geojson / .json</b>
+    <input type="file" id="aoiFile" accept=".geojson,.json" style="display:none">
   </label>
 
-  <h2>2. Run Analysis</h2>
+  <h2>2. Satellite Extraction (Sentinel-2 10m)</h2>
   <div class="row">
     <label>Year <select id="year"></select></label>
-    <label>LULC Opacity <input type="range" id="opacity" min="0" max="100" value="75" style="width:90px"></label>
+    <label>Opacity <input type="range" id="opacity" min="0" max="100" value="80" style="width:90px"></label>
   </div>
-  <button id="run" class="primary" disabled>Run LULC Analysis (Sentinel-2 10m)</button>
-  <button id="extractBtn" class="secondary" disabled>Extract Buildings, Roads &amp; Water (OSM)</button>
-  <div id="status">Choose a drawing tool or upload an AOI file.</div>
+  <button id="run" class="primary" disabled>Run Satellite Extraction</button>
+  <div id="status">Choose a drawing tool or upload a GeoJSON AOI.</div>
 
-  <h2>3. Layers</h2>
-  <div class="toggles">
-    <label><input type="checkbox" id="togLulc" checked><span class="swatch" style="background:#0b6bcb"></span>LULC Raster</label>
-    <label><input type="checkbox" id="togBldg" checked><span class="swatch" style="background:#e11d48"></span>Buildings</label>
-    <label><input type="checkbox" id="togRoad" checked><span class="swatch" style="background:#f59e0b"></span>Roads</label>
-    <label><input type="checkbox" id="togWater" checked><span class="swatch" style="background:#0284c7"></span>Water</label>
-  </div>
-
-  <div id="kpiWrap" style="display:none">
-    <h2>Feature Extraction KPIs</h2>
-    <div class="kpis">
-      <div class="kpi" style="border-top-color:#e11d48"><span>Buildings</span><b id="kBldg">0</b><small id="kBldgArea">0 ha</small></div>
-      <div class="kpi" style="border-top-color:#f59e0b"><span>Roads</span><b id="kRoad">0</b><small id="kRoadLen">0 km</small></div>
-      <div class="kpi" style="border-top-color:#0284c7"><span>Water</span><b id="kWater">0</b><small id="kWaterArea">0 ha</small></div>
+  <div id="layerWrap" style="display:none">
+    <h2>3. Extracted Feature Layers</h2>
+    <div class="toggles">
+      <label><input type="checkbox" class="clsTog" data-cls="all" checked><span class="swatch" style="background:#0f172a"></span>All Classes</label>
+      <label><input type="checkbox" class="clsTog" data-cls="7" checked><span class="swatch" style="background:#c4281b"></span>Built-up</label>
+      <label><input type="checkbox" class="clsTog" data-cls="1" checked><span class="swatch" style="background:#419bdf"></span>Water Bodies</label>
+      <label><input type="checkbox" class="clsTog" data-cls="2" checked><span class="swatch" style="background:#397d49"></span>Trees / Forest</label>
+      <label><input type="checkbox" class="clsTog" data-cls="5" checked><span class="swatch" style="background:#e49635"></span>Crops</label>
+      <label><input type="checkbox" class="clsTog" data-cls="8" checked><span class="swatch" style="background:#a59b8f"></span>Barren Land</label>
     </div>
+    <h2>Key Feature KPIs</h2>
+    <div class="kpis" id="kpis"></div>
   </div>
 
-  <div id="total"></div>
+  <div id="total" style="margin-top:8px"></div>
   <div id="donut"></div>
   <div class="cards" id="cards"></div>
 
@@ -107,155 +97,232 @@ window.L||fail('The map library did not load. Check your internet connection.');
   <div class="exports">
     <button id="csv" disabled>LULC CSV</button>
     <button id="geo" disabled>AOI GeoJSON</button>
-    <button id="vecGeo" disabled>Features GeoJSON</button>
-    <button id="vecShp" disabled>Features SHP (.zip)</button>
+    <button id="png" disabled style="grid-column:1 / -1">Download Satellite Mask (PNG)</button>
   </div>
-  <p><small>LULC: Sentinel-2 10 m (Esri / Impact Observatory / Microsoft, CC BY 4.0). Vectors: OpenStreetMap contributors via Overpass API. Verify on the ground before official use.</small></p>
+  <p><small>Source: Sentinel-2 10 m Land Cover (Esri / Impact Observatory / Microsoft, CC BY 4.0). Annual AI-classified satellite imagery. No OSM data used.</small></p>
 </aside>
 
 <script>
 document.getElementById('map').textContent='';
-const $=id=>document.getElementById(id);
-const SERVICES=['ic.imagery1','env1'].map(h=>'https://'+h+'.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer');
-const CLASSES={1:['Water bodies','#419bdf'],2:['Trees / Forest','#397d49'],4:['Flooded veg.','#7a87c6'],5:['Crops','#e49635'],7:['Built-up area','#c4281b'],8:['Barren land','#a59b8f'],9:['Snow / Ice','#a8ebff'],10:['Clouds','#616161'],11:['Rangeland','#e3e2c3']};
+var $=function(id){return document.getElementById(id)};
+var SERVICES=['https://ic.imagery1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer','https://env1.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer'];
+var CLASSES={
+  1:{name:'Water bodies',color:'#419bdf',rgb:[65,155,223]},
+  2:{name:'Trees / Forest',color:'#397d49',rgb:[57,125,73]},
+  4:{name:'Flooded veg.',color:'#7a87c6',rgb:[122,135,198]},
+  5:{name:'Crops',color:'#e49635',rgb:[228,150,53]},
+  7:{name:'Built-up area',color:'#c4281b',rgb:[196,40,27]},
+  8:{name:'Barren land',color:'#a59b8f',rgb:[165,155,143]},
+  9:{name:'Snow / Ice',color:'#a8ebff',rgb:[168,235,255]},
+  10:{name:'Clouds',color:'#616161',rgb:[97,97,97]},
+  11:{name:'Rangeland',color:'#e3e2c3',rgb:[227,226,195]}
+};
 
-const map=L.map('map',{worldCopyJump:true,preferCanvas:true}).setView([17.385,78.4867],6);
-const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery &copy; Esri, Maxar'});
-const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Labels &copy; Esri'});
-const hybrid=L.layerGroup([sat,labels]).addTo(map);
-const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'});
+var map=L.map('map',{worldCopyJump:true,preferCanvas:true}).setView([17.385,78.4867],6);
+var sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery &copy; Esri'});
+var lbl=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Labels &copy; Esri'});
+var hybrid=L.layerGroup([sat,lbl]).addTo(map);
+var osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'});
 L.control.layers({Hybrid:hybrid,Satellite:sat,Streets:osm}).addTo(map);
 
-for(let y=2025;y>=2017;y--)$('year').add(new Option(y,y));
+for(var y=2025;y>=2017;y--)$('year').add(new Option(y,y));
 
-let mode=null,pts=[],temp=null,aoiLayer=null,aoiGeo=null,overlay=null,results=null,dragging=false,runId=0;
-let vecLayers={
-  bldg:L.geoJSON(null,{style:{color:'#e11d48',weight:1,fillOpacity:0.35}}).addTo(map),
-  road:L.geoJSON(null,{style:{color:'#f59e0b',weight:2}}).addTo(map),
-  water:L.geoJSON(null,{style:{color:'#0284c7',weight:1.5,fillOpacity:0.4}}).addTo(map)
-};
-let extracted={bldg:[],road:[],waterPoly:[],waterLine:[]};
+var mode=null,pts=[],temp=null,aoiLayer=null,aoiGeo=null,overlay=null,results=null,dragging=false,runId=0;
+var maskInfo=null; // holds raw image data for instant class filtering
 
 function status(t){$('status').textContent=t}
-const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:n<10?2:1});
+function fmt(n){return n.toLocaleString(undefined,{maximumFractionDigits:n<10?2:1})}
 
-function clearVectors(){
-  Object.values(vecLayers).forEach(l=>l.clearLayers());
-  extracted={bldg:[],road:[],waterPoly:[],waterLine:[]};
-  $('kpiWrap').style.display='none';
-  $('vecGeo').disabled=$('vecShp').disabled=true;
+function areaKm2Ring(r){
+  var R=6371.0088,d=Math.PI/180,s=0;
+  for(var i=0;i<r.length;i++){
+    var p=r[i],q=r[(i+1)%r.length];
+    s+=(q[0]-p[0])*d*(2+Math.sin(p[1]*d)+Math.sin(q[1]*d));
+  }
+  return Math.abs(s*R*R/2);
 }
+function geoAreaKm2(feat){
+  var g=feat.geometry;
+  var polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  var total=0;
+  for(var i=0;i<polys.length;i++){
+    total+=areaKm2Ring(polys[i][0]);
+    for(var h=1;h<polys[i].length;h++)total-=areaKm2Ring(polys[i][h]);
+  }
+  return Math.max(0,total);
+}
+
 function clearResults(){
   runId++;
   if(overlay){map.removeLayer(overlay);overlay=null}
-  results=null;$('cards').innerHTML='';$('total').textContent='';
-  $('donut').style.display='none';$('csv').disabled=true;
+  maskInfo=null;results=null;
+  $('cards').innerHTML='';$('kpis').innerHTML='';$('total').textContent='';
+  $('donut').style.display='none';$('layerWrap').style.display='none';
+  $('csv').disabled=true;$('png').disabled=true;
 }
 function reset(){
-  clearResults();clearVectors();
-  [temp,aoiLayer].forEach(l=>l&&map.removeLayer(l));
-  temp=aoiLayer=aoiGeo=null;pts=[];dragging=false;
-  $('run').disabled=$('extractBtn').disabled=$('geo').disabled=$('finish').disabled=true;
+  clearResults();
+  if(temp){map.removeLayer(temp);temp=null}
+  if(aoiLayer){map.removeLayer(aoiLayer);aoiLayer=null}
+  aoiGeo=null;pts=[];dragging=false;
+  $('run').disabled=$('geo').disabled=$('finish').disabled=true;
 }
 function setMode(m){
   reset();mode=m;
-  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
-  const drag=m&&m!=='polygon';
+  document.querySelectorAll('[data-mode]').forEach(function(b){b.classList.toggle('on',b.dataset.mode===m)});
+  var drag=m&&m!=='polygon';
   map.dragging[drag?'disable':'enable']();
   map.doubleClickZoom[m?'disable':'enable']();
   map.getContainer().style.touchAction=drag?'none':'';
   map.getContainer().style.cursor=m?'crosshair':'';
-  if(m)status(m==='polygon'?'Click to add corners, then press Finish.':'Press, drag and release on the map.');
+  if(m)status(m==='polygon'?'Tap to add corners, then press Finish.':'Press, drag and release on the map.');
 }
 function preview(list){
   if(temp)map.removeLayer(temp);
-  temp=L.polyline(list,{color:'#ffd400'}).addTo(map);
+  temp=L.polyline(list,{color:'#ffd400',weight:2}).addTo(map);
 }
-function setAoiGeoJSON(feature,fit=false){
+function setAoi(feature,fit){
   setMode(null);
   aoiGeo=feature;
   aoiLayer=L.geoJSON(feature,{style:{color:'#ffd400',weight:2.5,fill:false}}).addTo(map);
   if(fit)map.fitBounds(aoiLayer.getBounds(),{padding:[20,20]});
-  const areaKm=turf.area(feature)/1e6;
-  $('run').disabled=$('extractBtn').disabled=$('geo').disabled=false;
-  status('AOI ready: '+fmt(areaKm)+' km². Run LULC or extract features.');
+  $('run').disabled=$('geo').disabled=false;
+  status('AOI ready: '+fmt(geoAreaKm2(feature))+' km². Tap Run Satellite Extraction.');
 }
 function complete(list){
   if(list.length<3)return status('Shape too small. Draw again.');
-  const coords=list.map(p=>[p.lng,p.lat]);
+  var coords=list.map(function(p){return [p.lng,p.lat]});
   coords.push(coords[0]);
-  setAoiGeoJSON(turf.polygon([coords]));
+  setAoi({type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[coords]}},false);
 }
 function shape(a,b){
   if(mode==='rect')return [a,L.latLng(a.lat,b.lng),b,L.latLng(b.lat,a.lng)];
-  const c=map.options.crs.project(a),r=c.distanceTo(map.options.crs.project(b));
-  return Array.from({length:72},(_,i)=>{const t=i*Math.PI/36;return map.options.crs.unproject(L.point(c.x+r*Math.cos(t),c.y+r*Math.sin(t)))});
+  var c=map.options.crs.project(a),r=c.distanceTo(map.options.crs.project(b));
+  var out=[];
+  for(var i=0;i<72;i++){var t=i*Math.PI/36;out.push(map.options.crs.unproject(L.point(c.x+r*Math.cos(t),c.y+r*Math.sin(t))))}
+  return out;
 }
 
-// Drawing events
-map.on('click',e=>{if(mode!=='polygon')return;pts.push(e.latlng);preview(pts);$('finish').disabled=pts.length<3});
-const el=map.getContainer();
-el.addEventListener('pointerdown',e=>{if(!mode||mode==='polygon'||!e.isPrimary||e.button>0||e.target.closest('.leaflet-control'))return;dragging=true;el.setPointerCapture(e.pointerId);pts=[map.mouseEventToLatLng(e)]});
-el.addEventListener('pointermove',e=>{if(!dragging)return;const p=map.mouseEventToLatLng(e);if(mode==='free'){if(map.latLngToContainerPoint(p).distanceTo(map.latLngToContainerPoint(pts[pts.length-1]))>4)pts.push(p);preview(pts)}else{pts[1]=p;const s=shape(pts[0],p);preview([...s,s[0]])}});
-el.addEventListener('pointerup',()=>{if(!dragging)return;dragging=false;if(mode==='free')return complete(pts);if(pts[1]&&map.latLngToContainerPoint(pts[0]).distanceTo(map.latLngToContainerPoint(pts[1]))>5)complete(shape(pts[0],pts[1]))});
-el.addEventListener('pointercancel',()=>{dragging=false});
+map.on('click',function(e){if(mode!=='polygon')return;pts.push(e.latlng);preview(pts);$('finish').disabled=pts.length<3});
+var el=map.getContainer();
+el.addEventListener('pointerdown',function(e){
+  if(!mode||mode==='polygon'||!e.isPrimary||e.button>0||e.target.closest('.leaflet-control'))return;
+  dragging=true;el.setPointerCapture(e.pointerId);pts=[map.mouseEventToLatLng(e)];
+});
+el.addEventListener('pointermove',function(e){
+  if(!dragging)return;
+  var p=map.mouseEventToLatLng(e);
+  if(mode==='free'){
+    if(map.latLngToContainerPoint(p).distanceTo(map.latLngToContainerPoint(pts[pts.length-1]))>4)pts.push(p);
+    preview(pts);
+  }else{pts[1]=p;var s=shape(pts[0],p);preview(s.concat([s[0]]))}
+});
+el.addEventListener('pointerup',function(){
+  if(!dragging)return;dragging=false;
+  if(mode==='free')return complete(pts);
+  if(pts[1]&&map.latLngToContainerPoint(pts[0]).distanceTo(map.latLngToContainerPoint(pts[1]))>5)complete(shape(pts[0],pts[1]));
+});
+el.addEventListener('pointercancel',function(){dragging=false});
 
-document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
-$('finish').onclick=()=>complete(pts);
-$('clear').onclick=()=>{setMode(null);status('Choose a drawing tool or upload an AOI file.')};
-$('opacity').oninput=()=>overlay&&overlay.setOpacity($('opacity').value/100);
-$('year').onchange=()=>{clearResults();$('run').disabled=!aoiGeo};
+document.querySelectorAll('[data-mode]').forEach(function(b){b.onclick=function(){setMode(b.dataset.mode)}});
+$('finish').onclick=function(){complete(pts)};
+$('clear').onclick=function(){setMode(null);status('Choose a drawing tool or upload a GeoJSON AOI.')};
+$('opacity').oninput=function(){if(overlay)overlay.setOpacity($('opacity').value/100)};
+$('year').onchange=function(){clearResults();$('run').disabled=!aoiGeo};
 
-// Layer toggles
-$('togLulc').onchange=e=>{if(overlay)e.target.checked?overlay.addTo(map):map.removeLayer(overlay)};
-$('togBldg').onchange=e=>e.target.checked?vecLayers.bldg.addTo(map):map.removeLayer(vecLayers.bldg);
-$('togRoad').onchange=e=>e.target.checked?vecLayers.road.addTo(map):map.removeLayer(vecLayers.road);
-$('togWater').onchange=e=>e.target.checked?vecLayers.water.addTo(map):map.removeLayer(vecLayers.water);
-
-// Upload AOI (.geojson / .zip shapefile)
-$('aoiFile').onchange=async e=>{
-  const file=e.target.files[0];if(!file)return;
+// Upload GeoJSON AOI
+$('aoiFile').onchange=function(e){
+  var file=e.target.files[0];if(!file)return;
   e.target.value='';
-  try{
-    status('Reading '+file.name+'…');
-    let gj;
-    if(file.name.toLowerCase().endsWith('.zip')){
-      if(typeof shp!=='function')throw new Error('Shapefile reader did not load. Check internet.');
-      gj=await shp(await file.arrayBuffer());
-      if(Array.isArray(gj))gj=gj[0];
-    }else{
-      gj=JSON.parse(await file.text());
-    }
-    const polys=(gj.type==='FeatureCollection'?gj.features:[gj]).filter(f=>f&&f.geometry&&(f.geometry.type==='Polygon'||f.geometry.type==='MultiPolygon'));
-    if(!polys.length)return status('No Polygon/MultiPolygon found in file.');
-    setAoiGeoJSON(polys.length===1?polys[0]:turf.combine(turf.featureCollection(polys)).features[0],true);
-  }catch(err){
-    status('Upload failed: '+err.message);
-  }
+  var reader=new FileReader();
+  reader.onload=function(){
+    try{
+      var gj=JSON.parse(reader.result);
+      var list=gj.type==='FeatureCollection'?gj.features:[gj];
+      var polys=list.filter(function(f){return f&&f.geometry&&(f.geometry.type==='Polygon'||f.geometry.type==='MultiPolygon')});
+      if(!polys.length)return status('No Polygon or MultiPolygon found in GeoJSON.');
+      if(polys.length===1)return setAoi(polys[0],true);
+      var coords=[];
+      polys.forEach(function(p){coords=coords.concat(p.geometry.type==='Polygon'?[p.geometry.coordinates]:p.geometry.coordinates)});
+      setAoi({type:'Feature',properties:{},geometry:{type:'MultiPolygon',coordinates:coords}},true);
+    }catch(err){status('Invalid GeoJSON: '+err.message)}
+  };
+  reader.readAsText(file);
 };
 
-// Esri helper (supports Polygon & MultiPolygon)
+// Re-render filtered overlay when user toggles individual extracted classes
+function renderFilteredMask(){
+  if(!maskInfo)return;
+  var enabled={};
+  var allChecked=document.querySelector('.clsTog[data-cls="all"]').checked;
+  document.querySelectorAll('.clsTog').forEach(function(cb){
+    if(cb.dataset.cls!=='all')enabled[cb.dataset.cls]=allChecked||cb.checked;
+  });
+  // If user unchecked "All Classes", respect individual checkboxes
+  if(!allChecked){
+    var anyInd=false;
+    document.querySelectorAll('.clsTog').forEach(function(cb){if(cb.dataset.cls!=='all'&&cb.checked)anyInd=true});
+    if(!anyInd){if(overlay){map.removeLayer(overlay);overlay=null}return}
+  }
+  var c=document.createElement('canvas');c.width=maskInfo.W;c.height=maskInfo.H;
+  var g=c.getContext('2d');
+  var out=g.createImageData(maskInfo.W,maskInfo.H);
+  var src=maskInfo.pixels,dst=out.data;
+  var keys=Object.keys(CLASSES);
+  for(var i=0;i<src.length;i+=4){
+    if(src[i+3]<120)continue;
+    if(allChecked){dst[i]=src[i];dst[i+1]=src[i+1];dst[i+2]=src[i+2];dst[i+3]=src[i+3];continue}
+    var best=0,bestD=1200;
+    for(var k=0;k<keys.length;k++){
+      var id=keys[k],rgb=CLASSES[id].rgb;
+      var d=(src[i]-rgb[0])*(src[i]-rgb[0])+(src[i+1]-rgb[1])*(src[i+1]-rgb[1])+(src[i+2]-rgb[2])*(src[i+2]-rgb[2]);
+      if(d<bestD){bestD=d;best=id}
+    }
+    if(best&&enabled[best]){dst[i]=src[i];dst[i+1]=src[i+1];dst[i+2]=src[i+2];dst[i+3]=src[i+3]}
+  }
+  g.putImageData(out,0,0);
+  if(overlay)map.removeLayer(overlay);
+  overlay=L.imageOverlay(c.toDataURL(),maskInfo.bounds,{opacity:$('opacity').value/100}).addTo(map);
+}
+
+document.querySelectorAll('.clsTog').forEach(function(cb){
+  cb.onchange=function(){
+    if(cb.dataset.cls==='all'){
+      document.querySelectorAll('.clsTog').forEach(function(o){if(o!==cb)o.checked=cb.checked});
+    }else{
+      var all=true;
+      document.querySelectorAll('.clsTog').forEach(function(o){if(o.dataset.cls!=='all'&&!o.checked)all=false});
+      document.querySelector('.clsTog[data-cls="all"]').checked=all;
+    }
+    renderFilteredMask();
+  };
+});
+
 function geoToEsriRings(feat){
-  const g=feat.geometry;
-  const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
-  const rings=[];
-  polys.forEach(poly=>poly.forEach((ring,idx)=>{
-    const p=ring.map(c=>map.options.crs.project(L.latLng(c[1],c[0])));
-    let turn=0;p.forEach((a,i)=>{const b=p[(i+1)%p.length];turn+=(b.x-a.x)*(b.y+a.y)});
-    const wantCW=idx===0;
-    const out=(turn>0)===wantCW?p.slice():p.slice().reverse();
-    rings.push(out.map(q=>[q.x,q.y]));
-  }));
+  var g=feat.geometry;
+  var polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+  var rings=[];
+  polys.forEach(function(poly){
+    poly.forEach(function(ring,idx){
+      var p=ring.map(function(c){return map.options.crs.project(L.latLng(c[1],c[0]))});
+      var turn=0;
+      for(var i=0;i<p.length;i++){var a=p[i],b=p[(i+1)%p.length];turn+=(b.x-a.x)*(b.y+a.y)}
+      var wantCW=idx===0;
+      var out=(turn>0)===wantCW?p.slice():p.slice().reverse();
+      rings.push(out.map(function(q){return [q.x,q.y]}));
+    });
+  });
   return rings;
 }
+
 async function callEsri(op,params){
-  let last;
-  for(const base of SERVICES){
+  var last;
+  for(var i=0;i<SERVICES.length;i++){
     try{
-      const res=await fetch(base+'/'+op,{method:'POST',body:new URLSearchParams(params),signal:AbortSignal.timeout(45000)});
+      var res=await fetch(SERVICES[i]+'/'+op,{method:'POST',body:new URLSearchParams(params)});
       if(!res.ok)throw new Error('HTTP '+res.status);
-      if((res.headers.get('content-type')||'').includes('image'))return res;
-      const data=await res.json();
+      if((res.headers.get('content-type')||'').indexOf('image')!==-1)return res;
+      var data=await res.json();
       if(data.error)throw new Error(data.error.message);
       return data;
     }catch(e){last=e}
@@ -263,89 +330,62 @@ async function callEsri(op,params){
   throw new Error(op+': '+last.message);
 }
 
-// Run LULC Analysis
-$('run').onclick=async()=>{
+$('run').onclick=async function(){
   clearResults();
-  const id=runId,year=+$('year').value,feat=aoiGeo;
-  $('run').disabled=true;status('Analyzing Sentinel-2 LULC…');
+  var id=runId,year=+$('year').value,feat=aoiGeo;
+  $('run').disabled=true;status('Extracting satellite LULC for '+year+'…');
   try{
-    const rings=geoToEsriRings(feat);
-    const geometry=JSON.stringify({rings,spatialReference:{wkid:102100}});
-    const xs=rings.flat().map(q=>q[0]),ys=rings.flat().map(q=>q[1]);
-    const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
-    const w=box[2]-box[0],h=box[3]-box[1];
-    const px=Math.max(10,Math.max(w,h)/4000);
-    const time=Date.UTC(year,5,1)+','+Date.UTC(year,6,1);
-    const data=await callEsri('computeHistograms',{f:'json',geometry,geometryType:'esriGeometryPolygon',time,pixelSize:JSON.stringify({x:px,y:px,spatialReference:{wkid:102100}})});
+    var rings=geoToEsriRings(feat);
+    var geometry=JSON.stringify({rings:rings,spatialReference:{wkid:102100}});
+    var minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    rings.forEach(function(r){r.forEach(function(q){if(q[0]<minX)minX=q[0];if(q[0]>maxX)maxX=q[0];if(q[1]<minY)minY=q[1];if(q[1]>maxY)maxY=q[1]})});
+    var box=[minX,minY,maxX,maxY],w=maxX-minX,h=maxY-minY;
+    var px=Math.max(10,Math.max(w,h)/3000);
+    var time=Date.UTC(year,5,1)+','+Date.UTC(year,6,1);
+
+    var data=await callEsri('computeHistograms',{f:'json',geometry:geometry,geometryType:'esriGeometryPolygon',time:time,pixelSize:JSON.stringify({x:px,y:px,spatialReference:{wkid:102100}})});
     if(id!==runId)return;
-    const hist=data.histograms&&data.histograms[0];
-    if(!hist)throw new Error('No classified pixels.');
-    const area=turf.area(feat)/1e6;
-    const step=(hist.max-hist.min)/hist.size,count={};
-    hist.counts.forEach((c,i)=>{const v=Math.ceil(hist.min+i*step-1e-6);if(CLASSES[v])count[v]=(count[v]||0)+c});
-    const sum=Object.values(count).reduce((a,b)=>a+b,0);
-    results={year,area,rows:Object.keys(CLASSES).map(v=>({name:CLASSES[v][0],color:CLASSES[v][1],pct:100*(count[v]||0)/sum}))};
-    results.rows.sort((a,b)=>b.pct-a.pct);
-    $('total').innerHTML='<b>Total AOI: '+fmt(area)+' km² ('+fmt(area*100)+' ha), '+year+'</b>';
-    $('cards').innerHTML=results.rows.map(r=>`<div class="card" style="border-left-color:${r.color}">${r.name}<b>${r.pct.toFixed(1)}%</b><small>${fmt(area*r.pct/100)} km²</small></div>`).join('');
-    let at=0;
-    $('donut').style.background='conic-gradient('+results.rows.map(r=>`${r.color} ${at}% ${at+=r.pct}%`).join(',')+')';
+    var hist=data.histograms&&data.histograms[0];
+    if(!hist)throw new Error('No classified satellite pixels found.');
+    var area=geoAreaKm2(feat);
+    var step=(hist.max-hist.min)/hist.size,count={},sum=0;
+    hist.counts.forEach(function(c,i){
+      var v=Math.ceil(hist.min+i*step-1e-6);
+      if(CLASSES[v]){count[v]=(count[v]||0)+c;sum+=c}
+    });
+    if(!sum)throw new Error('Area too small for 10m satellite pixels.');
+
+    var rows=Object.keys(CLASSES).map(function(v){
+      var pct=100*(count[v]||0)/sum;
+      return {id:v,name:CLASSES[v].name,color:CLASSES[v].color,pct:pct,areaKm:area*pct/100};
+    }).sort(function(a,b){return b.pct-a.pct});
+    results={year:year,area:area,rows:rows};
+
+    var keyIds=['7','1','2','5'];
+    $('kpis').innerHTML=keyIds.map(function(k){
+      var r=rows.find(function(x){return x.id===k});
+      return '<div class="kpi" style="border-left-color:'+r.color+'"><small>'+r.name+'</small><b>'+fmt(r.areaKm*100)+' ha</b><small>'+r.pct.toFixed(1)+'% ('+fmt(r.areaKm)+' km²)</small></div>';
+    }).join('');
+    $('layerWrap').style.display='block';
+
+    $('total').innerHTML='<b>Total AOI: '+fmt(area)+' km² ('+fmt(area*100)+' ha) — '+year+'</b>';
+    $('cards').innerHTML=rows.map(function(r){
+      return '<div class="card" style="border-left-color:'+r.color+'"><small>'+r.name+'</small><b>'+r.pct.toFixed(1)+'%</b><small>'+fmt(r.areaKm)+' km²</small></div>';
+    }).join('');
+    var at=0;
+    $('donut').style.background='conic-gradient('+rows.map(function(r){var s=r.color+' '+at+'% ';at+=r.pct;return s+at+'%'}).join(',')+')';
     $('donut').style.display='block';$('csv').disabled=false;
 
-    const W=Math.max(1,Math.min(2000,Math.round(w/px))),H=Math.max(1,Math.min(2000,Math.round(W*h/w)));
-    const res=await callEsri('exportImage',{f:'image',format:'png32',bbox:box.join(','),bboxSR:102100,imageSR:102100,size:W+','+H,time,interpolation:'RSP_NearestNeighbor',renderingRule:JSON.stringify({rasterFunction:'Cartographic Renderer for Visualization and Analysis'})});
-    const img=await createImageBitmap(await res.blob());
-    const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
+    var W=Math.max(1,Math.min(1800,Math.round(w/px))),H=Math.max(1,Math.min(1800,Math.round(W*h/w)));
+    var res=await callEsri('exportImage',{f:'image',format:'png32',bbox:box.join(','),bboxSR:102100,imageSR:102100,size:W+','+H,time:time,interpolation:'RSP_NearestNeighbor',renderingRule:JSON.stringify({rasterFunction:'Cartographic Renderer for Visualization and Analysis'})});
+    var blob=await res.blob();
+    var img=await createImageBitmap(blob);
+    var c=document.createElement('canvas');c.width=W;c.height=H;var g=c.getContext('2d');
     g.beginPath();
-    rings.forEach(r=>r.forEach((q,i)=>g[i?'lineTo':'moveTo']((q[0]-box[0])/w*W,(box[3]-q[1])/h*H)));
+    rings.forEach(function(r){r.forEach(function(q,i){g[i?'lineTo':'moveTo']((q[0]-minX)/w*W,(maxY-q[1])/h*H)})});
     g.closePath();g.clip('evenodd');g.drawImage(img,0,0,W,H);
     if(id!==runId)return;
-    const un=(x,y)=>map.options.crs.unproject(L.point(x,y));
-    overlay=L.imageOverlay(c.toDataURL(),L.latLngBounds(un(box[0],box[1]),un(box[2],box[3])),{opacity:$('opacity').value/100});
-    if($('togLulc').checked)overlay.addTo(map);
-    status('LULC analysis complete.');
-  }catch(e){if(id===runId)status('LULC failed: '+e.message)}finally{$('run').disabled=!aoiGeo}
-};
 
-// Extract Buildings, Roads, Water via OSM Overpass API
-$('extractBtn').onclick=async()=>{
-  if(!aoiGeo)return;
-  const areaKm=turf.area(aoiGeo)/1e6;
-  if(areaKm>50){return status('AOI is '+fmt(areaKm)+' km². Please keep AOI under 50 km² for vector extraction so Overpass does not time out.')}
-  clearVectors();
-  $('extractBtn').disabled=true;
-  status('Querying OpenStreetMap Overpass API…');
-  try{
-    const bb=turf.bbox(aoiGeo);
-    const bstr=`${bb[1]},${bb[0]},${bb[3]},${bb[2]}`;
-    const ql=`[out:json][timeout:45];(way["building"](${bstr});way["highway"](${bstr});way["natural"="water"](${bstr});way["waterway"](${bstr}););out geom;`;
-    const resp=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(ql)});
-    if(!resp.ok)throw new Error('Overpass HTTP '+resp.status);
-    const data=await resp.json();
-    status('Clipping '+(data.elements?.length||0)+' features to AOI…');
-
-    let bArea=0,rLen=0,wArea=0;
-    (data.elements||[]).forEach(el=>{
-      if(!el.geometry||el.geometry.length<2)return;
-      const coords=el.geometry.map(p=>[p.lon,p.lat]);
-      const tags=el.tags||{};
-      const isClosed=coords.length>=4&&coords[0][0]===coords[coords.length-1][0]&&coords[0][1]===coords[coords.length-1][1];
-
-      try{
-        if(tags.building&&isClosed){
-          const f=turf.polygon([coords],{category:'building',type:(tags.building||'yes').slice(0,20),name:(tags.name||'').slice(0,40)});
-          if(!turf.booleanIntersects(f,aoiGeo))return;
-          const a=turf.area(f);f.properties.area_m2=Math.round(a);
-          extracted.bldg.push(f);bArea+=a;
-        }else if(tags.highway){
-          const f=turf.lineString(coords,{category:'road',type:(tags.highway||'').slice(0,20),name:(tags.name||'').slice(0,40)});
-          if(!turf.booleanIntersects(f,aoiGeo))return;
-          const l=turf.length(f,{units:'kilometers'});f.properties.len_km=+l.toFixed(3);
-          extracted.road.push(f);rLen+=l;
-        }else if(tags.natural==='water'&&isClosed){
-          const f=turf.polygon([coords],{category:'water',type:(tags.water||'water').slice(0,20),name:(tags.name||'').slice(0,40)});
-          if(!turf.booleanIntersects(f,aoiGeo))return;
-          const a=turf.area(f);f.properties.area_m2=Math.round(a);
-          extracted.waterPoly.push(f);wArea+=a;
-        }else if(tags.waterway){
-     
+    var un=function(x,y){return map.options.crs.unproject(L.point(x,y))};
+    maskInfo={W:W,H:H,pixels:g.getImageData(0,0,W,H).data,bounds:L.latLngBounds(un(minX,minY),un(maxX,maxY)),dataUrl:c.toDataURL()};
+    overlay=L.imageOverlay(maskInfo.dataUrl,maskInfo.bounds,{opacity:$('opacity').value/100}).a
