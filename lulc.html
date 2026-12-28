@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LULC Analyzer</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>window.L||document.write('<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"><script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"><\/script>')</script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh;height:100dvh;color:#17212b}
+#map{flex:1;min-width:0}
+aside{width:350px;overflow:auto;padding:14px;border-left:1px solid #d5dbe1;background:#fff}
+h1{font-size:18px;margin:0 0 10px}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+button,select,input[type=text]{font:inherit;padding:8px 10px;border:1px solid #bcc5ce;border-radius:6px;background:#fff;color:inherit}
+button{cursor:pointer}
+button.on{background:#17212b;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+#run{width:100%;background:#0b6bcb;color:#fff;border-color:#0b6bcb;font-weight:600}
+#q{flex:1;min-width:0}
+#status{min-height:20px;margin:8px 0;color:#52606d}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1px solid #d5dbe1;border-left:6px solid;border-radius:6px;padding:8px}
+.card b{display:block;font-size:20px}
+.card small{color:#52606d}
+#donut{width:170px;height:170px;border-radius:50%;margin:14px auto;display:none;-webkit-mask:radial-gradient(circle,transparent 48px,#000 49px);mask:radial-gradient(circle,transparent 48px,#000 49px)}
+@media(max-width:700px){body{flex-direction:column}#map{flex:none;height:55%}aside{width:100%;flex:1;border:0}}
+</style>
+</head>
+<body>
+<div id="map"><p style="padding:20px">Map has not started. If this message stays, you are viewing a file preview, which does not run the app. Open its hosted web link in Chrome.</p></div>
+<script>
+function fail(t){document.getElementById('map').innerHTML='<p style="padding:20px"><b>App could not start.</b><br>'+t+'</p>'}
+window.L||fail('The map library did not load. Open this file in Chrome or Edge (not a file preview) with internet on, or host it online.');
+window.addEventListener('error',e=>{const s=document.getElementById('status');if(s&&e.message)s.textContent='Error: '+e.message});
+</script>
+<aside>
+  <h1>Land Use / Land Cover Analyzer</h1>
+  <div class="row"><input type="text" id="q" placeholder="Place name or lat, lon"><button id="go">Search</button></div>
+  <div class="row">
+    <button data-mode="polygon">Polygon</button>
+    <button data-mode="rect">Rectangle</button>
+    <button data-mode="circle">Circle</button>
+    <button data-mode="free">Freehand</button>
+    <button id="finish" disabled>Finish polygon</button>
+    <button id="clear">Clear</button>
+  </div>
+  <div class="row">
+    <label>Year <select id="year"></select></label>
+    <label>Overlay <input type="range" id="opacity" min="0" max="100" value="75"></label>
+  </div>
+  <button id="run" disabled>Run analysis</button>
+  <div id="status">Choose a drawing tool, then draw your area of interest.</div>
+  <div id="total"></div>
+  <div id="donut"></div>
+  <div class="cards" id="cards"></div>
+  <div class="row" style="margin-top:10px">
+    <button id="csv" disabled>Download CSV</button>
+    <button id="geo" disabled>Download AOI (GeoJSON)</button>
+  </div>
+  <p><small>Source: Sentinel-2 10 m Land Cover, Impact Observatory, Microsoft and Esri (CC BY 4.0). These are annual AI-classified maps; verify on the ground before official use.</small></p>
+</aside>
+<script>
+document.getElementById('map').textContent='';
+const SERVICES=['ic.imagery1','env1'].map(h=>'https://'+h+'.arcgis.com/arcgis/rest/services/Sentinel2_10m_LandCover/ImageServer');
+const CLASSES={1:['Water bodies','#419bdf'],2:['Trees / Forest','#397d49'],4:['Flooded vegetation','#7a87c6'],5:['Crops','#e49635'],7:['Built-up area','#c4281b'],8:['Barren land','#a59b8f'],9:['Snow / Ice','#a8ebff'],10:['Clouds (no data)','#616161'],11:['Rangeland / Grass','#e3e2c3']};
+const $=id=>document.getElementById(id);
+
+const map=L.map('map',{worldCopyJump:true,preferCanvas:true}).setView([20.6,78.9],5);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics'}).addTo(map);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'});
+L.control.layers({Satellite:sat,Streets:osm}).addTo(map);
+let tileOk=false;
+sat.on('tileload',()=>{tileOk=true});
+sat.once('tileerror',()=>setTimeout(()=>{if(!tileOk)status('Map images are blocked. Open the hosted web link in Chrome, or check your network or ad blocker.')},3000));
+
+for(let y=2025;y>=2017;y--)$('year').add(new Option(y,y));
+
+let mode=null,pts=[],temp=null,aoi=null,ring=null,overlay=null,results=null,dragging=false,runId=0;
+
+function status(t){$('status').textContent=t}
+function clearResults(){
+  runId++;
+  if(overlay){map.removeLayer(overlay);overlay=null}
+  results=null;$('cards').innerHTML='';$('total').textContent='';
+  $('donut').style.display='none';$('csv').disabled=true;
+}
+function reset(){
+  clearResults();
+  [temp,aoi].forEach(l=>l&&map.removeLayer(l));
+  temp=aoi=ring=null;pts=[];dragging=false;
+  $('run').disabled=$('geo').disabled=$('finish').disabled=true;
+}
+function setMode(m){
+  reset();mode=m;
+  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  const drag=m&&m!=='polygon';
+  map.dragging[drag?'disable':'enable']();
+  map.doubleClickZoom[m?'disable':'enable']();
+  map.getContainer().style.touchAction=drag?'none':'';
+  map.getContainer().style.cursor=m?'crosshair':'';
+  if(m)status(m==='polygon'?'Click to add corners, then press Finish polygon.':'Press, drag and release on the map.');
+}
+function preview(list){
+  if(temp)map.removeLayer(temp);
+  temp=L.polyline(list,{color:'#ffd400'}).addTo(map);
+}
+function complete(list){
+  if(list.length<3)return status('Shape too small. Draw again.');
+  setMode(null);
+  ring=list;
+  aoi=L.polygon(list,{color:'#ffd400',weight:2,fill:false}).addTo(map);
+  $('run').disabled=$('geo').disabled=false;
+  status('AOI ready: '+fmt(areaKm2(ring))+' km². Press Run analysis.');
+}
+function shape(a,b){
+  if(mode==='rect')return [a,L.latLng(a.lat,b.lng),b,L.latLng(b.lat,a.lng)];
+  const c=map.options.crs.project(a),r=c.distanceTo(map.options.crs.project(b));
+  return Array.from({length:72},(_,i)=>{const t=i*Math.PI/36;return map.options.crs.unproject(L.point(c.x+r*Math.cos(t),c.y+r*Math.sin(t)))});
+}
+
+map.on('click',e=>{
+  if(mode!=='polygon')return;
+  pts.push(e.latlng);preview(pts);
+  $('finish').disabled=pts.length<3;
+});
+const el=map.getContainer();
+el.addEventListener('pointerdown',e=>{
+  if(!mode||mode==='polygon'||!e.isPrimary||e.button>0||e.target.closest('.leaflet-control'))return;
+  dragging=true;el.setPointerCapture(e.pointerId);
+  pts=[map.mouseEventToLatLng(e)];
+});
+el.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  const p=map.mouseEventToLatLng(e);
+  if(mode==='free'){
+    if(map.latLngToContainerPoint(p).distanceTo(map.latLngToContainerPoint(pts[pts.length-1]))>4)pts.push(p);
+    preview(pts);
+  }else{pts[1]=p;const s=shape(pts[0],p);preview([...s,s[0]])}
+});
+el.addEventListener('pointerup',()=>{
+  if(!dragging)return;
+  dragging=false;
+  if(mode==='free')return complete(pts);
+  if(pts[1]&&map.latLngToContainerPoint(pts[0]).distanceTo(map.latLngToContainerPoint(pts[1]))>5)complete(shape(pts[0],pts[1]));
+});
+el.addEventListener('pointercancel',()=>{dragging=false});
+
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
+$('finish').onclick=()=>complete(pts);
+$('clear').onclick=()=>{setMode(null);status('Choose a drawing tool, then draw your area of interest.')};
+$('opacity').oninput=()=>overlay&&overlay.setOpacity($('opacity').value/100);
+$('year').onchange=()=>{clearResults();$('run').disabled=!ring};
+
+const fmt=n=>n.toLocaleString(undefined,{maximumFractionDigits:n<10?3:1});
+function areaKm2(r){
+  const R=6371.0088,d=Math.PI/180;let s=0;
+  r.forEach((p,i)=>{const q=r[(i+1)%r.length];s+=(q.lng-p.lng)*d*(2+Math.sin(p.lat*d)+Math.sin(q.lat*d))});
+  return Math.abs(s*R*R/2);
+}
+async function call(op,params){
+  let last;
+  for(const base of SERVICES){
+    try{
+      const res=await fetch(base+'/'+op,{method:'POST',body:new URLSearchParams(params),signal:AbortSignal.timeout(45000)});
+      if(!res.ok)throw new Error('HTTP '+res.status);
+      if((res.headers.get('content-type')||'').includes('image'))return res;
+      const data=await res.json();
+      if(data.error)throw new Error(data.error.message);
+      if(op==='exportImage')throw new Error('no image returned');
+      return data;
+    }catch(e){last=e}
+  }
+  throw new Error(op+': '+last.message);
+}
+// Backup statistics: count classified pixels by colour inside the AOI
+function countColours(rgba){
+  const list=Object.entries(CLASSES).map(([v,c])=>[+v,[1,3,5].map(i=>parseInt(c[1].slice(i,i+2),16))]);
+  const counts=new Array(12).fill(0);
+  for(let i=0;i<rgba.length;i+=4){
+    if(rgba[i+3]<200)continue;
+    let best=0,d=900;
+    for(const [v,c] of list){const e=(rgba[i]-c[0])**2+(rgba[i+1]-c[1])**2+(rgba[i+2]-c[2])**2;if(e<d){d=e;best=v}}
+    if(best)counts[best]++;
+  }
+  return {min:0,max:12,size:12,counts};
+}
+
+$('run').onclick=async()=>{
+  clearResults();
+  const id=runId,year=+$('year').value,shapeRing=ring;
+  $('run').disabled=true;status('Analyzing…');
+  try{
+    const p=shapeRing.map(ll=>map.options.crs.project(ll));
+    let turn=0;p.forEach((a,i)=>{const b=p[(i+1)%p.length];turn+=(b.x-a.x)*(b.y+a.y)});
+    const out=turn>0?p.slice():p.slice().reverse();   // Esri outer rings are clockwise
+    out.push(out[0]);
+    const geometry=JSON.stringify({rings:[out.map(q=>[q.x,q.y])],spatialReference:{wkid:102100}});
+    const xs=p.map(q=>q.x),ys=p.map(q=>q.y);
+    const box=[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)];
+    const w=box[2]-box[0],h=box[3]-box[1];
+    const px=Math.max(10,Math.max(w,h)/4000);          // coarser pixels for big areas
+    const time=Date.UTC(year,5,1)+','+Date.UTC(year,6,1);
+
+    let hist=null,why='';
+    try{
+      const data=await call('computeHistograms',{
+        f:'json',geometry,geometryType:'esriGeometryPolygon',time,
+        pixelSize:JSON.stringify({x:px,y:px,spatialReference:{wkid:102100}})
+      });
+      hist=data.histograms&&data.histograms[0];
+    }catch(e){why=e.message}
+    if(id!==runId)return;
+    const area=areaKm2(shapeRing);
+    if(hist)show(hist,area,year,px);
+    try{
+      const pixels=await drawOverlay(box,p,w,h,px,time,id);
+      if(!hist&&pixels){show(countColours(pixels),area,year,px);status('Done (estimated from the map image).')}
+    }catch(e){
+      if(!hist)throw new Error((why?why+'; ':'')+e.message);
+      status('Percentages are ready, but the map overlay failed: '+e.message);
+    }
+  }catch(e){
+    if(id===runId)status('Analysis failed: '+e.message);
+  }finally{$('run').disabled=!ring}
+};
+
+function show(hist,area,year,px){
+  const step=(hist.max-hist.min)/hist.size,count={};
+  hist.counts.forEach((c,i)=>{const v=Math.ceil(hist.min+i*step-1e-6);if(CLASSES[v])count[v]=(count[v]||0)+c});
+  const sum=Object.values(count).reduce((a,b)=>a+b,0);
+  if(!sum)throw new Error('No classified pixels. Try a larger area.');
+  results={year,area,rows:Object.keys(CLASSES).map(v=>({name:CLASSES[v][0],color:CLASSES[v][1],pct:100*(count[v]||0)/sum}))};
+  results.rows.sort((a,b)=>b.pct-a.pct);
+  $('total').innerHTML='<b>Total AOI: '+fmt(area)+' km² ('+fmt(area*100)+' ha), '+year+'</b>';
+  $('cards').innerHTML=results.rows.map(r=>`<div class="card" style="border-left-color:${r.color}">${r.name}<b>${r.pct.toFixed(1)}%</b><small>${fmt(area*r.pct/100)} km²</small></div>`).join('');
+  let at=0;
+  $('donut').style.background='conic-gradient('+results.rows.map(r=>`${r.color} ${at}% ${at+=r.pct}%`).join(',')+')';
+  $('donut').style.display='block';$('csv').disabled=false;
+  status(px>10?'Done. Large area: sampled at about '+Math.round(px)+' m map units.':'Done.');
+}
+
+async function drawOverlay(box,p,w,h,px,time,id){
+  const W=Math.max(1,Math.min(2000,Math.round(w/px))),H=Math.max(1,Math.min(2000,Math.round(W*h/w)));
+  const res=await call('exportImage',{f:'image',format:'png32',bbox:box.join(','),bboxSR:102100,imageSR:102100,size:W+','+H,time,
+    interpolation:'RSP_NearestNeighbor',renderingRule:JSON.stringify({rasterFunction:'Cartographic Renderer for Visualization and Analysis'})});
+  const img=await createImageBitmap(await res.blob());
+  const c=document.createElement('canvas');c.width=W;c.height=H;
+  const g=c.getContext('2d');
+  g.beginPath();
+  p.forEach((q,i)=>g[i?'lineTo':'moveTo']((q.x-box[0])/w*W,(box[3]-q.y)/h*H));
+  g.closePath();g.clip();g.drawImage(img,0,0,W,H);
+  if(id!==runId)return;
+  const pixels=g.getImageData(0,0,W,H).data;
+  const un=(x,y)=>map.options.crs.unproject(L.point(x,y));
+  overlay=L.imageOverlay(c.toDataURL(),L.latLngBounds(un(box[0],box[1]),un(box[2],box[3])),{opacity:$('opacity').value/100}).addTo(map);
+  return pixels;
+}
+
+function save(name,text,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+$('csv').onclick=()=>save('lulc_'+results.year+'.csv','Class,Percent,Area_km2\n'+results.rows.map(r=>`${r.name},${r.pct.toFixed(2)},${(results.area*r.pct/100).toFixed(4)}`).join('\n'),'text/csv');
+$('geo').onclick=()=>{const g=aoi.toGeoJSON();g.properties={area_km2:areaKm2(ring)};save('aoi.geojson',JSON.stringify(g),'application/geo+json')};
+
+async function search(){
+  const q=$('q').value.trim();if(!q)return;
+  const m=q.match(/^(-?[\d.]+)\s*,\s*(-?[\d.]+)$/);
+  if(m)return map.setView([+m[1],+m[2]],13);
+  try{
+    const r=await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json();
+    if(!r[0])return status('Place not found.');
+    const b=r[0].boundingbox.map(Number);map.fitBounds([[b[0],b[2]],[b[1],b[3]]]);
+  }catch(e){status('Search unavailable. Enter "lat, lon" instead.')}
+}
+$('go').onclick=search;
+$('q').onkeydown=e=>{if(e.key==='Enter')search()};
+</script>
+</body>
+</html>
